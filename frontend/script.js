@@ -350,8 +350,16 @@ function speakReply(text) {
 }
 
 // ============================================================
-// 6. ENVÍO DE MENSAJES
+// 6. ENVÍO DE MENSAJES (CONECTADO AL CEREBRO)
 // ============================================================
+const API_CHAT_URL = window.SHIR_CHAT_URL || "/api/chat";
+// Si tu frontend está en otro dominio y quieres hablar directo con la API de Render, usa:
+// const API_CHAT_URL = "https://api-shir.onrender.com/api/chat";
+
+function detectCodeRequest(text) {
+    return /\b(código|codigo|programa|script|función|funcion|clase|html|css|javascript|js|c#|python|sql|bug|error de código)\b/i.test(text);
+}
+
 async function sendMessage(fromVoice = false) {
     const text = inputEl.value.trim();
     if (!text) return;
@@ -360,6 +368,7 @@ async function sendMessage(fromVoice = false) {
     inputEl.style.height = "38px";
 
     const switched = detectTopicSwitch(text);
+    const isCode = detectCodeRequest(text);
 
     store[currentTopic].messages.push({ sender: "user", text });
     appendMessageDOM("user", text);
@@ -368,36 +377,44 @@ async function sendMessage(fromVoice = false) {
     typingEl.style.display = "block";
 
     try {
-        const res = await fetch("/api/chat", {
+        const res = await fetch(API_CHAT_URL, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
                 topic: currentTopic,
+                topicName: store[currentTopic]?.name || "General",
+                mode: isCode ? "code" : "chat",
                 message: text,
                 history: store[currentTopic].messages.slice(-10)
             })
         });
-        if (!res.ok) throw new Error("No backend");
-        const data = await res.json();
-        const reply = data.reply;
+
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+            throw new Error(data.error || `Error HTTP ${res.status}`);
+        }
+
+        const reply = data.reply ?? data.respuesta ?? "";
+        if (!reply) {
+            throw new Error("El servidor devolvió una respuesta vacía.");
+        }
 
         typingEl.style.display = "none";
         store[currentTopic].messages.push({ sender: "ai", text: reply });
         appendMessageDOM("ai", reply);
         saveStore();
         if (fromVoice || talkStage.classList.contains("active")) speakReply(reply);
-    } catch (_) {
-        setTimeout(() => {
-            typingEl.style.display = "none";
-            const reply = switched
-                ? `Listo, pasamos al espacio ${switched}.`
-                : `Recibido en ${store[currentTopic].name}: "${text}".`;
+    } catch (err) {
+        console.error("Fallo al conectar con Shir:", err);
+        typingEl.style.display = "none";
 
-            store[currentTopic].messages.push({ sender: "ai", text: reply });
-            appendMessageDOM("ai", reply);
-            saveStore();
-            if (fromVoice || talkStage.classList.contains("active")) speakReply(reply);
-        }, 400);
+        const aviso = switched
+            ? `Listo, pasamos al espacio ${switched} (sin conexión con el cerebro: ${err.message}).`
+            : `No pude conectar con el cerebro de Shir (${err.message}). Revisa que el backend esté activo y responda en ${API_CHAT_URL}.`;
+
+        store[currentTopic].messages.push({ sender: "ai", text: aviso });
+        appendMessageDOM("ai", aviso);
+        saveStore();
     }
 }
 
