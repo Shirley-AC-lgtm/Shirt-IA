@@ -1,21 +1,14 @@
-// ============================================================
-// SHIR AI — 3D AVATAR SYSTEM (AUTO-CENTERED & VOICE REACTIVE)
-// ============================================================
-
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 
 const canvas = document.getElementById("avatarCanvas");
+const stage = document.getElementById("talkStage");
 
-if (canvas) {
-    const container = canvas.parentElement;
-    let width = container.clientWidth;
-    let height = container.clientHeight;
-
+if (canvas && stage) {
     const scene = new THREE.Scene();
 
-    const camera = new THREE.PerspectiveCamera(28, width / height, 0.1, 100);
-    camera.position.set(0, 0, 4.8);
+    const camera = new THREE.PerspectiveCamera(26, 1, 0.1, 100);
+    camera.position.set(0, 0, 4.1);
 
     const renderer = new THREE.WebGLRenderer({
         canvas: canvas,
@@ -24,37 +17,55 @@ if (canvas) {
     });
 
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.setSize(width, height, false);
     renderer.setClearColor(0x000000, 0);
 
-    const avatar = new THREE.Group();
-    scene.add(avatar);
+    const avatarGroup = new THREE.Group();
+    scene.add(avatarGroup);
 
-    // Iluminación holográfica mejorada
-    const ambientLight = new THREE.AmbientLight(0x6366f1, 0.9);
-    scene.add(ambientLight);
+    // Anillo holográfico orbital alrededor del modelo
+    const ringGeo = new THREE.TorusGeometry(1.55, 0.012, 16, 100);
+    const ringMat = new THREE.MeshBasicMaterial({
+        color: 0x38bdf8,
+        transparent: true,
+        opacity: 0.45
+    });
+    const holoRing = new THREE.Mesh(ringGeo, ringMat);
+    holoRing.rotation.x = Math.PI * 0.42;
+    scene.add(holoRing);
 
-    const keyLight = new THREE.DirectionalLight(0x7dd3fc, 2.6);
-    keyLight.position.set(-2, 2.5, 4);
+    const innerRingGeo = new THREE.TorusGeometry(1.32, 0.008, 12, 80);
+    const innerRingMat = new THREE.MeshBasicMaterial({
+        color: 0xa855f7,
+        transparent: true,
+        opacity: 0.35
+    });
+    const innerRing = new THREE.Mesh(innerRingGeo, innerRingMat);
+    innerRing.rotation.x = Math.PI * 0.35;
+    scene.add(innerRing);
+
+    // Luces
+    scene.add(new THREE.AmbientLight(0x818cf8, 1.0));
+
+    const keyLight = new THREE.DirectionalLight(0x7dd3fc, 2.8);
+    keyLight.position.set(-2.5, 2.5, 4);
     scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight(0xa855f7, 2.2);
+    const rimLight = new THREE.DirectionalLight(0xc084fc, 2.4);
     rimLight.position.set(2.5, 1.5, -2);
     scene.add(rimLight);
 
-    const frontLight = new THREE.PointLight(0xffffff, 1.4, 8);
-    frontLight.position.set(0, 0.2, 3);
+    const frontLight = new THREE.PointLight(0xffffff, 1.6, 8);
+    frontLight.position.set(0, 0.15, 3);
     scene.add(frontLight);
 
-    // Carga del modelo 3D
+    // Cargar modelo GLB centrado y más grande
     const loader = new GLTFLoader();
-    let loadedModel = null;
+    let baseScale = 1;
 
     loader.load(
         "../models/ShirtAI.glb",
         function (gltf) {
             const model = gltf.scene;
-            loadedModel = model;
 
             const textureLoader = new THREE.TextureLoader();
             const shirTexture = textureLoader.load("../textures/ShirtAI_Texture.png");
@@ -67,28 +78,26 @@ if (canvas) {
                 }
             });
 
-            // Centrado automático usando BoundingBox (evita que se corte la cabeza)
             const box = new THREE.Box3().setFromObject(model);
             const center = box.getCenter(new THREE.Vector3());
             const size = box.getSize(new THREE.Vector3());
 
-            model.position.sub(center); // Centra el modelo en (0, 0, 0)
+            model.position.sub(center);
 
             const maxDim = Math.max(size.x, size.y, size.z);
-            const targetScale = 2.2 / (maxDim || 1);
-            model.scale.setScalar(targetScale);
+            baseScale = 2.65 / (maxDim || 1);
+            model.scale.setScalar(baseScale);
 
-            avatar.add(model);
-            console.log("Shir AI 3D model centrado y cargado.");
+            avatarGroup.add(model);
         },
         undefined,
-        function (error) {
-            console.warn("No se encontró ShirtAI.glb todavía (modo ondas sigue activo):", error);
+        function (err) {
+            console.warn("Modelo 3D no cargado aún:", err);
         }
     );
 
-    // Estado externo controlado desde script.js
     window.shirAvatarState = {
+        active: false,
         isSpeaking: false,
         isListening: false,
         audioLevel: 0
@@ -96,37 +105,44 @@ if (canvas) {
 
     const clock = new THREE.Clock();
 
+    function resize() {
+        const w = stage.clientWidth;
+        const h = stage.clientHeight;
+        if (w <= 0 || h <= 0) return;
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+        renderer.setSize(w, h, false);
+    }
+
+    const observer = new ResizeObserver(() => resize());
+    observer.observe(stage);
+    resize();
+
     function animate() {
         requestAnimationFrame(animate);
-        const time = clock.getElapsedTime();
+        const st = window.shirAvatarState;
+        if (!st || !st.active) return;
 
-        const state = window.shirAvatarState;
-        const speed = state.isSpeaking ? 1.8 : 0.5;
-        const pulse = state.isSpeaking ? (1 + state.audioLevel * 0.04) : 1;
+        const t = clock.getElapsedTime();
+        const speed = st.isSpeaking ? 2.1 : (st.isListening ? 1.3 : 0.55);
+        const pulse = st.isSpeaking ? (1 + st.audioLevel * 0.06) : (1 + Math.sin(t * 2) * 0.01);
 
-        avatar.rotation.y = Math.sin(time * speed) * 0.06;
-        avatar.rotation.x = Math.sin(time * 0.35) * 0.02;
-        avatar.position.y = Math.sin(time * 1.2) * 0.03;
-        avatar.scale.setScalar(pulse);
+        avatarGroup.rotation.y = Math.sin(t * speed) * 0.09;
+        avatarGroup.rotation.x = Math.sin(t * 0.4) * 0.03;
+        avatarGroup.position.y = Math.sin(t * 1.4) * 0.045;
+        avatarGroup.scale.setScalar(pulse);
 
-        // La luz frontal brilla más cuando Shir habla o escucha
-        frontLight.intensity = state.isSpeaking ? 2.4 : (state.isListening ? 2.0 : 1.3);
+        // Animación de anillos orbitales
+        holoRing.rotation.z = t * (st.isSpeaking ? 0.9 : 0.25);
+        innerRing.rotation.z = -t * (st.isSpeaking ? 1.2 : 0.35);
+        const ringScale = 1 + st.audioLevel * 0.14;
+        holoRing.scale.setScalar(ringScale);
+        innerRing.scale.setScalar(ringScale);
+
+        frontLight.intensity = st.isSpeaking ? 2.8 : (st.isListening ? 2.2 : 1.5);
 
         renderer.render(scene, camera);
     }
-
-    function resize() {
-        width = container.clientWidth;
-        height = container.clientHeight;
-        if (width <= 0 || height <= 0) return;
-        camera.aspect = width / height;
-        camera.updateProjectionMatrix();
-        renderer.setSize(width, height, false);
-    }
-
-    // Observa cambios de tamaño cuando cambias entre Modo 3D y Modo Ondas
-    const resizeObserver = new ResizeObserver(() => resize());
-    resizeObserver.observe(container);
 
     animate();
 }

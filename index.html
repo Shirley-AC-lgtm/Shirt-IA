@@ -3,7 +3,7 @@
 
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Shir AI</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -15,13 +15,13 @@
     <div class="app">
 
         <!-- SIDEBAR -->
-        <aside class="sidebar">
+        <aside class="sidebar" id="sidebar">
             <div class="sidebar-header">
                 <div class="brand">
                     <span class="brand-orb"></span>
                     <h1>SHIR <span>AI</span></h1>
                 </div>
-                <span class="version-badge">CORE v2.0</span>
+                <span class="version-badge">CORE v2.1</span>
             </div>
 
             <button class="new-chat" id="newChatBtn">
@@ -30,25 +30,12 @@
 
             <div class="chat-history">
                 <p class="history-title">Espacios de trabajo</p>
-                <div id="topicList" class="topic-list">
-                    <button class="chat-item active" data-topic="general">
-                        <span class="topic-dot"></span> General
-                    </button>
-                    <button class="chat-item" data-topic="looking-money">
-                        <span class="topic-dot"></span> Looking Money
-                    </button>
-                    <button class="chat-item" data-topic="shart-studios">
-                        <span class="topic-dot"></span> ShArt Studios
-                    </button>
-                    <button class="chat-item" data-topic="idiomas">
-                        <span class="topic-dot"></span> Inglés & Italiano
-                    </button>
-                </div>
+                <div id="topicList" class="topic-list"></div>
             </div>
 
             <div class="sidebar-footer">
                 <div class="voice-toggle-row">
-                    <span>Respuesta con voz</span>
+                    <span>Voz de Shir AI</span>
                     <label class="switch">
                         <input type="checkbox" id="ttsToggle" checked>
                         <span class="slider"></span>
@@ -57,11 +44,15 @@
             </div>
         </aside>
 
-        <!-- MAIN CHAT AREA -->
+        <!-- MAIN WORKSPACE -->
         <main class="chat-area">
 
             <!-- HEADER -->
             <header class="chat-header">
+                <button class="menu-toggle-btn" id="menuToggleBtn" title="Espacios y ajustes" aria-label="Abrir menú">
+                    ☰
+                </button>
+
                 <div class="ai-info">
                     <div class="ai-avatar">SH</div>
                     <div>
@@ -69,70 +60,87 @@
                             <h2>Shir AI</h2>
                             <span class="topic-pill" id="activeTopicBadge">General</span>
                         </div>
-                        <span class="online" id="aiStateText">● En línea · Lista</span>
+                        <span class="online" id="aiStateText">● Modo Texto · Lista</span>
                     </div>
                 </div>
 
-                <!-- SELECTOR DE MODO VISUAL (3D vs ONDAS) -->
-                <div class="view-modes">
-                    <button class="mode-btn active" id="mode3dBtn" title="Mostrar avatar 3D y ondas">
-                        ✦ Holograma 3D
+                <!-- ALTERNADOR: MODO TEXTO vs MODO CHARLA -->
+                <div class="mode-switcher">
+                    <button class="mode-btn active" id="modeTextBtn">
+                        ✎ Texto
                     </button>
-                    <button class="mode-btn" id="modeWaveBtn" title="Ocultar rostro y usar solo ondas de audio">
-                        〰 Modo Ondas
+                    <button class="mode-btn" id="modeTalkBtn">
+                        ✦ Modo Charla
                     </button>
                 </div>
             </header>
 
-            <!-- STAGE VISUAL (3D AVATAR + AUDIO WAVEFORM) -->
-            <section class="avatar-section" id="avatarSection">
-                <canvas id="avatarCanvas"></canvas>
-                <canvas id="waveCanvas"></canvas>
+            <!-- ESCENA DE MODO CHARLA (OCULTA EN MODO TEXTO) -->
+            <section class="talk-stage" id="talkStage" aria-hidden="true">
+                <div class="hud-top">
+                    <span class="hud-tag">SHIR HOLOGRAPHIC LINK</span>
+                    <span class="hud-state" id="hudState">ESPERANDO VOZ</span>
+                    <button class="exit-talk-btn" id="exitTalkBtn">✕ Volver a escribir</button>
+                </div>
 
-                <div class="avatar-overlay">
-                    <span class="avatar-status">SHIR NEURAL INTERFACE</span>
-                    <span class="avatar-state" id="hudStatus">STANDBY · AUDIO READY</span>
+                <canvas id="avatarCanvas"></canvas>
+
+                <!-- ONDAS INFERIORES -->
+                <div class="wave-dock">
+                    <span class="wave-label" id="waveLabel">STANDBY · SINCRONIZADA</span>
+                    <canvas id="waveCanvas"></canvas>
+                </div>
+
+                <div class="talk-controls">
+                    <button class="talk-mic-btn" id="talkMicBtn">
+                        🎤 Hablar ahora
+                    </button>
+                    <button class="talk-sim-btn" id="simVoiceBtn" title="Probar animación de voz">
+                        〰 Simular habla
+                    </button>
                 </div>
             </section>
 
-            <!-- MESSAGES -->
-            <section class="messages" id="messages"></section>
+            <!-- VISTA DE CHAT / ESCRITURA (VISIBLE EN MODO TEXTO) -->
+            <div class="text-workspace" id="textWorkspace">
+                <section class="messages" id="messages"></section>
 
-            <!-- TYPING INDICATOR -->
-            <div class="typing-wrapper" id="typingIndicator">
-                <div class="message ai-message">
-                    <div class="message-avatar">SH</div>
-                    <div class="typing">
-                        <span></span>
-                        <span></span>
-                        <span></span>
+                <div class="typing-wrapper" id="typingIndicator">
+                    <div class="message ai-message">
+                        <div class="message-avatar">SH</div>
+                        <div class="typing">
+                            <span></span>
+                            <span></span>
+                            <span></span>
+                        </div>
                     </div>
                 </div>
+
+                <section class="input-area">
+                    <div class="input-box">
+                        <button class="voice-button" id="voiceButton" title="Entrar a Modo Charla con voz">
+                            🎤
+                        </button>
+
+                        <textarea id="messageInput"
+                                  placeholder="Escribe aquí o di 'trabajemos en looking money'..."
+                                  rows="1"></textarea>
+
+                        <button class="send-button" id="sendButton" title="Enviar mensaje">
+                            ➤
+                        </button>
+                    </div>
+
+                    <p class="disclaimer">
+                        Tip: Escribe "trabajemos en [tema]" para cambiar de espacio o activa "Modo Charla" para el holograma.
+                    </p>
+                </section>
             </div>
-
-            <!-- INPUT AREA -->
-            <section class="input-area">
-                <div class="input-box">
-                    <button class="voice-button" id="voiceButton" title="Hablar con Shir AI">
-                        🎤
-                    </button>
-
-                    <textarea id="messageInput"
-                              placeholder="Escribe o dile 'trabajemos en looking money'..."
-                              rows="1"></textarea>
-
-                    <button class="send-button" id="sendButton" title="Enviar mensaje">
-                        ➤
-                    </button>
-                </div>
-
-                <p class="disclaimer">
-                    Tip: Di o escribe "trabajemos en [tema]" para cambiar automáticamente de contexto.
-                </p>
-            </section>
 
         </main>
     </div>
+
+    <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
 
     <script type="importmap">
         {
