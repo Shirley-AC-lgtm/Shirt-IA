@@ -1,177 +1,138 @@
 ﻿<!DOCTYPE html>
-<html lang="en">
+<html lang="es">
 
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
-    <title>Shirt AI</title>
-
+    <title>Shir AI</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="frontend/style.css">
 </head>
 
 <body>
-
     <div class="app">
 
         <!-- SIDEBAR -->
         <aside class="sidebar">
-
             <div class="sidebar-header">
-                <h1>Shirt AI</h1>
+                <div class="brand">
+                    <span class="brand-orb"></span>
+                    <h1>SHIR <span>AI</span></h1>
+                </div>
+                <span class="version-badge">CORE v2.0</span>
             </div>
 
-            <button class="new-chat">
-                + New chat
+            <button class="new-chat" id="newChatBtn">
+                <span>+</span> Nuevo espacio
             </button>
 
             <div class="chat-history">
-
-                <p class="history-title">Chats</p>
-
-                <button class="chat-item">
-                    New conversation
-                </button>
-
-                <button class="chat-item">
-                    Project ideas
-                </button>
-
+                <p class="history-title">Espacios de trabajo</p>
+                <div id="topicList" class="topic-list">
+                    <button class="chat-item active" data-topic="general">
+                        <span class="topic-dot"></span> General
+                    </button>
+                    <button class="chat-item" data-topic="looking-money">
+                        <span class="topic-dot"></span> Looking Money
+                    </button>
+                    <button class="chat-item" data-topic="shart-studios">
+                        <span class="topic-dot"></span> ShArt Studios
+                    </button>
+                    <button class="chat-item" data-topic="idiomas">
+                        <span class="topic-dot"></span> Inglés & Italiano
+                    </button>
+                </div>
             </div>
 
+            <div class="sidebar-footer">
+                <div class="voice-toggle-row">
+                    <span>Respuesta con voz</span>
+                    <label class="switch">
+                        <input type="checkbox" id="ttsToggle" checked>
+                        <span class="slider"></span>
+                    </label>
+                </div>
+            </div>
         </aside>
 
-
-        <!-- MAIN CHAT -->
+        <!-- MAIN CHAT AREA -->
         <main class="chat-area">
-
-            <section class="avatar-section" id="avatarSection">
-                <canvas id="avatarCanvas"></canvas>
-
-                <div class="avatar-overlay">
-                    <span class="avatar-status">SHIRT AI</span>
-                    <span class="avatar-state">ONLINE</span>
-                </div>
-            </section>
 
             <!-- HEADER -->
             <header class="chat-header">
-
                 <div class="ai-info">
-
-                    <div class="ai-avatar">
-                        SA
-                    </div>
-
+                    <div class="ai-avatar">SH</div>
                     <div>
-                        <h2>Shirt AI</h2>
-                        <span class="online">
-                            ● Online
-                        </span>
+                        <div class="title-row">
+                            <h2>Shir AI</h2>
+                            <span class="topic-pill" id="activeTopicBadge">General</span>
+                        </div>
+                        <span class="online" id="aiStateText">● En línea · Lista</span>
                     </div>
-
                 </div>
 
+                <!-- SELECTOR DE MODO VISUAL (3D vs ONDAS) -->
+                <div class="view-modes">
+                    <button class="mode-btn active" id="mode3dBtn" title="Mostrar avatar 3D y ondas">
+                        ✦ Holograma 3D
+                    </button>
+                    <button class="mode-btn" id="modeWaveBtn" title="Ocultar rostro y usar solo ondas de audio">
+                        〰 Modo Ondas
+                    </button>
+                </div>
             </header>
 
+            <!-- STAGE VISUAL (3D AVATAR + AUDIO WAVEFORM) -->
+            <section class="avatar-section" id="avatarSection">
+                <canvas id="avatarCanvas"></canvas>
+                <canvas id="waveCanvas"></canvas>
 
-            <!-- MESSAGES -->
-            <section class="messages" id="messages">
-
-                <!-- AI MESSAGE -->
-                <div class="message ai-message">
-
-                    <div class="message-avatar">
-                        SA
-                    </div>
-
-                    <div class="message-content">
-
-                        <span class="message-name">
-                            Shirt AI
-                        </span>
-
-                        <p>
-                            Hello! I'm Shirt AI. How can I help you today?
-                        </p>
-
-                    </div>
-
+                <div class="avatar-overlay">
+                    <span class="avatar-status">SHIR NEURAL INTERFACE</span>
+                    <span class="avatar-state" id="hudStatus">STANDBY · AUDIO READY</span>
                 </div>
-
-
-                <!-- USER MESSAGE -->
-                <div class="message user-message">
-
-                    <div class="message-content">
-
-                        <span class="message-name">
-                            You
-                        </span>
-
-                        <p>
-                            Hello Shirt AI! 👋
-                        </p>
-
-                    </div>
-
-                </div>
-
-
-                <!-- TYPING INDICATOR -->
-                <div class="message ai-message typing-message" id="typingIndicator">
-
-                    <div class="message-avatar">
-                        SA
-                    </div>
-
-                    <div class="typing">
-
-                        <span></span>
-                        <span></span>
-                        <span></span>
-
-                    </div>
-
-                </div>
-
             </section>
 
+            <!-- MESSAGES -->
+            <section class="messages" id="messages"></section>
 
-            <!-- INPUT -->
+            <!-- TYPING INDICATOR -->
+            <div class="typing-wrapper" id="typingIndicator">
+                <div class="message ai-message">
+                    <div class="message-avatar">SH</div>
+                    <div class="typing">
+                        <span></span>
+                        <span></span>
+                        <span></span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- INPUT AREA -->
             <section class="input-area">
-
                 <div class="input-box">
-
-                    <button class="voice-button"
-                            id="voiceButton"
-                            title="Voice conversation">
+                    <button class="voice-button" id="voiceButton" title="Hablar con Shir AI">
                         🎤
                     </button>
 
                     <textarea id="messageInput"
-                              placeholder="Message Shirt AI..."
-                              rows="1">
-                    </textarea>
+                              placeholder="Escribe o dile 'trabajemos en looking money'..."
+                              rows="1"></textarea>
 
-                    <button class="send-button"
-                            id="sendButton"
-                            title="Send message">
+                    <button class="send-button" id="sendButton" title="Enviar mensaje">
                         ➤
                     </button>
-
                 </div>
 
                 <p class="disclaimer">
-                    Shirt AI can make mistakes. Check important information.
+                    Tip: Di o escribe "trabajemos en [tema]" para cambiar automáticamente de contexto.
                 </p>
-
             </section>
 
         </main>
-
     </div>
-
 
     <script type="importmap">
         {
@@ -183,10 +144,7 @@
     </script>
 
     <script type="module" src="frontend/avatar.js"></script>
-
     <script src="frontend/script.js"></script>
-
 </body>
 
 </html>
-

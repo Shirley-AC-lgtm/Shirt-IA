@@ -1,6 +1,5 @@
 // ============================================================
-// SHIRT AI
-// 3D AVATAR SYSTEM
+// SHIR AI — 3D AVATAR SYSTEM (AUTO-CENTERED & VOICE REACTIVE)
 // ============================================================
 
 import * as THREE from "three";
@@ -8,48 +7,15 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 
 const canvas = document.getElementById("avatarCanvas");
 
-if (!canvas) {
-    console.error("Shirt AI: avatarCanvas no encontrado.");
-} else {
-
-    // ========================================================
-    // CONTAINER
-    // ========================================================
-
+if (canvas) {
     const container = canvas.parentElement;
-
     let width = container.clientWidth;
     let height = container.clientHeight;
 
-
-    // ========================================================
-    // SCENE
-    // ========================================================
-
     const scene = new THREE.Scene();
 
-
-    // ========================================================
-    // CAMERA
-    // ========================================================
-
-    const camera = new THREE.PerspectiveCamera(
-        30,
-        width / height,
-        0.1,
-        100
-    );
-
-    camera.position.set(
-        0,
-        0.15,
-        5.5
-    );
-
-
-    // ========================================================
-    // RENDERER
-    // ========================================================
+    const camera = new THREE.PerspectiveCamera(28, width / height, 0.1, 100);
+    camera.position.set(0, 0, 4.8);
 
     const renderer = new THREE.WebGLRenderer({
         canvas: canvas,
@@ -57,349 +23,110 @@ if (!canvas) {
         alpha: true
     });
 
-    renderer.setPixelRatio(
-        Math.min(
-            window.devicePixelRatio || 1,
-            2
-        )
-    );
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(width, height, false);
+    renderer.setClearColor(0x000000, 0);
 
-    renderer.setSize(
-        width,
-        height,
-        false
-    );
+    const avatar = new THREE.Group();
+    scene.add(avatar);
 
-    renderer.setClearColor(
-        0x000000,
-        0
-    );
+    // Iluminación holográfica mejorada
+    const ambientLight = new THREE.AmbientLight(0x6366f1, 0.9);
+    scene.add(ambientLight);
 
+    const keyLight = new THREE.DirectionalLight(0x7dd3fc, 2.6);
+    keyLight.position.set(-2, 2.5, 4);
+    scene.add(keyLight);
 
-    // ========================================================
-    // AVATAR CONTAINER
-    // ========================================================
+    const rimLight = new THREE.DirectionalLight(0xa855f7, 2.2);
+    rimLight.position.set(2.5, 1.5, -2);
+    scene.add(rimLight);
 
-    const avatar =
-        new THREE.Group();
+    const frontLight = new THREE.PointLight(0xffffff, 1.4, 8);
+    frontLight.position.set(0, 0.2, 3);
+    scene.add(frontLight);
 
-    scene.add(
-        avatar
-    );
-
-
-    // ========================================================
-    // LIGHTING
-    // ========================================================
-
-    const keyLight =
-        new THREE.DirectionalLight(
-            0xbfefff,
-            2.5
-        );
-
-    keyLight.position.set(
-        -2,
-        3,
-        4
-    );
-
-    scene.add(
-        keyLight
-    );
-
-
-    const fillLight =
-        new THREE.DirectionalLight(
-            0x5fdcff,
-            1.5
-        );
-
-    fillLight.position.set(
-        3,
-        1,
-        2
-    );
-
-    scene.add(
-        fillLight
-    );
-
-
-    const frontLight =
-        new THREE.PointLight(
-            0xffffff,
-            1.8,
-            8
-        );
-
-    frontLight.position.set(
-        0,
-        0.5,
-        3
-    );
-
-    scene.add(
-        frontLight
-    );
-
-
-    // ========================================================
-    // GLB LOADER
-    // ========================================================
-
-    const loader =
-        new GLTFLoader();
-
+    // Carga del modelo 3D
+    const loader = new GLTFLoader();
+    let loadedModel = null;
 
     loader.load(
-
         "../models/ShirtAI.glb",
-
         function (gltf) {
-
-            console.log(
-                "Shirt AI 3D model cargado."
-            );
-
-            const model =
-                gltf.scene;
-
+            const model = gltf.scene;
+            loadedModel = model;
 
             const textureLoader = new THREE.TextureLoader();
+            const shirTexture = textureLoader.load("../textures/ShirtAI_Texture.png");
+            shirTexture.flipY = false;
 
-            const shirtTexture = textureLoader.load(
-                "../textures/ShirtAI_Texture.png"
-            );
-
-            shirtTexture.flipY = false;
-
-            model.traverse(function (object) {
-
-                if (object.isMesh) {
-
-                    object.material.map = shirtTexture;
-                    object.material.needsUpdate = true;
-
+            model.traverse((obj) => {
+                if (obj.isMesh) {
+                    obj.material.map = shirTexture;
+                    obj.material.needsUpdate = true;
                 }
-
             });
 
-            // ------------------------------------------------
-            // Add model
-            // ------------------------------------------------
+            // Centrado automático usando BoundingBox (evita que se corte la cabeza)
+            const box = new THREE.Box3().setFromObject(model);
+            const center = box.getCenter(new THREE.Vector3());
+            const size = box.getSize(new THREE.Vector3());
 
-            avatar.add(
-                model
-            );
+            model.position.sub(center); // Centra el modelo en (0, 0, 0)
 
+            const maxDim = Math.max(size.x, size.y, size.z);
+            const targetScale = 2.2 / (maxDim || 1);
+            model.scale.setScalar(targetScale);
 
-            // ------------------------------------------------
-            // Initial transform
-            // ------------------------------------------------
-
-            model.position.set(
-                0,
-                1,
-                0
-            );
-
-            model.scale.set(
-                1,
-                1,
-                1
-            );
-
-
-            // ------------------------------------------------
-            // Enable shadows
-            // ------------------------------------------------
-
-            model.traverse(
-                function (object) {
-
-                    if (
-                        object.isMesh
-                    ) {
-
-                        object.castShadow =
-                            true;
-
-                        object.receiveShadow =
-                            true;
-
-                    }
-
-                }
-            );
-
-
-            // ------------------------------------------------
-            // Animations
-            // ------------------------------------------------
-
-            if (
-                gltf.animations &&
-                gltf.animations.length > 0
-            ) {
-
-                console.log(
-                    "Animaciones encontradas:",
-                    gltf.animations.length
-                );
-
-            }
-
-
-            // ------------------------------------------------
-            // Morph targets
-            // ------------------------------------------------
-
-            model.traverse(
-                function (object) {
-
-                    if (
-                        object.isMesh &&
-                        object.morphTargetDictionary
-                    ) {
-
-                        console.log(
-                            "Morph targets encontrados en:",
-                            object.name
-                        );
-
-                        console.log(
-                            object.morphTargetDictionary
-                        );
-
-                    }
-
-                }
-            );
-
+            avatar.add(model);
+            console.log("Shir AI 3D model centrado y cargado.");
         },
-
-        function (xhr) {
-
-            if (xhr.total > 0) {
-
-                const progress =
-                    (
-                        xhr.loaded /
-                        xhr.total
-                    ) * 100;
-
-                console.log(
-                    "Cargando Shirt AI:",
-                    progress.toFixed(1) + "%"
-                );
-            }
-
-        },
-
+        undefined,
         function (error) {
-
-            console.error(
-                "ERROR cargando ShirtAI.glb:",
-                error
-            );
-
+            console.warn("No se encontró ShirtAI.glb todavía (modo ondas sigue activo):", error);
         }
-
     );
 
+    // Estado externo controlado desde script.js
+    window.shirAvatarState = {
+        isSpeaking: false,
+        isListening: false,
+        audioLevel: 0
+    };
 
-    // ========================================================
-    // ANIMATION
-    // ========================================================
-
-    const clock =
-        new THREE.Clock();
-
+    const clock = new THREE.Clock();
 
     function animate() {
+        requestAnimationFrame(animate);
+        const time = clock.getElapsedTime();
 
-        requestAnimationFrame(
-            animate
-        );
+        const state = window.shirAvatarState;
+        const speed = state.isSpeaking ? 1.8 : 0.5;
+        const pulse = state.isSpeaking ? (1 + state.audioLevel * 0.04) : 1;
 
-        const time =
-            clock.getElapsedTime();
+        avatar.rotation.y = Math.sin(time * speed) * 0.06;
+        avatar.rotation.x = Math.sin(time * 0.35) * 0.02;
+        avatar.position.y = Math.sin(time * 1.2) * 0.03;
+        avatar.scale.setScalar(pulse);
 
+        // La luz frontal brilla más cuando Shir habla o escucha
+        frontLight.intensity = state.isSpeaking ? 2.4 : (state.isListening ? 2.0 : 1.3);
 
-        // ----------------------------------------------------
-        // Very subtle idle movement
-        // ----------------------------------------------------
-
-        avatar.rotation.y =
-            Math.sin(
-                time * 0.45
-            ) *
-            0.015;
-
-        avatar.rotation.x =
-            Math.sin(
-                time * 0.30
-            ) *
-            0.006;
-
-
-        renderer.render(
-            scene,
-            camera
-        );
-
+        renderer.render(scene, camera);
     }
-
-
-    // ========================================================
-    // RESIZE
-    // ========================================================
 
     function resize() {
-
-        width =
-            container.clientWidth;
-
-        height =
-            container.clientHeight;
-
-        if (
-            width <= 0 ||
-            height <= 0
-        ) {
-            return;
-        }
-
-
-        camera.aspect =
-            width / height;
-
+        width = container.clientWidth;
+        height = container.clientHeight;
+        if (width <= 0 || height <= 0) return;
+        camera.aspect = width / height;
         camera.updateProjectionMatrix();
-
-
-        renderer.setSize(
-            width,
-            height,
-            false
-        );
-
+        renderer.setSize(width, height, false);
     }
 
-
-    window.addEventListener(
-        "resize",
-        resize
-    );
-
-
-    resize();
+    // Observa cambios de tamaño cuando cambias entre Modo 3D y Modo Ondas
+    const resizeObserver = new ResizeObserver(() => resize());
+    resizeObserver.observe(container);
 
     animate();
-
-
-    console.log(
-        "Shirt AI Avatar System iniciado."
-    );
-
 }
