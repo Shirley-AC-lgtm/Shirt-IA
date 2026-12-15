@@ -59,24 +59,24 @@ const STORAGE_KEY = "shir_ai_v2_1_store";
 const DEFAULT_TOPICS = {
     "general": {
         name: "General",
-        messages: [{ sender: "ai", text: "Hola. Soy Shir AI. ¿En qué trabajamos hoy?" }]
+        messages: [{ sender: "ai", text: "Hola. Soy Shir AI. ¿En qué trabajamos hoy?", emotionLabel: "Serena" }]
     },
     "looking-money": {
         name: "Looking Money",
-        messages: [{ sender: "ai", text: "Espacio Looking Money listo." }]
+        messages: [{ sender: "ai", text: "Espacio Looking Money listo.", emotionLabel: "Enfocada" }]
     },
     "shart-studios": {
         name: "ShArt Studios",
-        messages: [{ sender: "ai", text: "Espacio ShArt Studios listo." }]
+        messages: [{ sender: "ai", text: "Espacio ShArt Studios listo.", emotionLabel: "Entusiasta" }]
     },
     "idiomas": {
         name: "Inglés & Italiano",
-        messages: [{ sender: "ai", text: "Espacio de idiomas listo. ¿Inglés o italiano?" }]
+        messages: [{ sender: "ai", text: "Espacio de idiomas listo. ¿Inglés o italiano?", emotionLabel: "Curiosa" }]
     }
 };
 
 let store = JSON.parse(localStorage.getItem(STORAGE_KEY)) || DEFAULT_TOPICS;
-let currentTopic = store[DEFAULT_TOPICS ? "general" : "general"] ? "general" : Object.keys(store)[0];
+let currentTopic = store["general"] ? "general" : Object.keys(store)[0];
 let simTimer = null;
 
 function saveStore() {
@@ -120,7 +120,7 @@ function detectTopicSwitch(text) {
         const title = raw.charAt(0).toUpperCase() + raw.slice(1);
         store[slug] = {
             name: title,
-            messages: [{ sender: "ai", text: `Espacio "${title}" activado.` }]
+            messages: [{ sender: "ai", text: `Espacio "${title}" activado.`, emotionLabel: "Curiosa" }]
         };
         saveStore();
     }
@@ -138,7 +138,6 @@ function escapeHtml(str) {
 
 function formatMessageText(text) {
     const raw = String(text || "");
-    // Soporta bloques ```código``` si el modelo devuelve código
     const parts = raw.split(/```([\s\S]*?)```/g);
     let html = "";
 
@@ -153,13 +152,16 @@ function formatMessageText(text) {
     return html;
 }
 
-function appendMessageDOM(sender, text, imageUrl = "") {
+function appendMessageDOM(sender, text, imageUrl = "", emotionLabel = "") {
     if (!messagesEl) return;
     const el = document.createElement("div");
     el.className = `message ${sender === "ai" ? "ai-message" : "user-message"}`;
 
     const avatar = sender === "ai" ? `<div class="message-avatar">SH</div>` : "";
     const label = sender === "ai" ? "Shir AI" : "Tú";
+    const emotionBadge = (sender === "ai" && emotionLabel)
+        ? ` <span class="emotion-badge" style="font-size:0.75em;opacity:0.8;margin-left:6px;">· ${escapeHtml(emotionLabel)}</span>`
+        : "";
     const imageHtml = imageUrl
         ? `<div class="message-image"><img src="${escapeHtml(imageUrl)}" alt="Imagen generada por Shir AI" loading="lazy" /></div>`
         : "";
@@ -167,7 +169,7 @@ function appendMessageDOM(sender, text, imageUrl = "") {
     el.innerHTML = `
         ${avatar}
         <div class="message-content">
-            <span class="message-name">${label}</span>
+            <span class="message-name">${label}${emotionBadge}</span>
             <p>${formatMessageText(text)}</p>
             ${imageHtml}
         </div>
@@ -180,7 +182,7 @@ function renderMessages() {
     if (!messagesEl) return;
     messagesEl.innerHTML = "";
     const list = store[currentTopic]?.messages || [];
-    list.forEach((m) => appendMessageDOM(m.sender, m.text, m.imageUrl || ""));
+    list.forEach((m) => appendMessageDOM(m.sender, m.text, m.imageUrl || "", m.emotionLabel || ""));
     messagesEl.scrollTop = messagesEl.scrollHeight;
 }
 
@@ -193,7 +195,7 @@ if (newChatBtn) {
         if (!store[slug]) {
             store[slug] = {
                 name: cleanName,
-                messages: [{ sender: "ai", text: `Nuevo espacio "${cleanName}" creado.` }]
+                messages: [{ sender: "ai", text: `Nuevo espacio "${cleanName}" creado.`, emotionLabel: "Curiosa" }]
             };
             saveStore();
         }
@@ -231,6 +233,7 @@ if (modeTalkBtn) modeTalkBtn.onclick = () => setMode("talk");
 
 if (voiceBtn) {
     voiceBtn.onclick = () => {
+        unlockSpeechSynthesis();
         setMode("talk");
         startListening();
     };
@@ -271,7 +274,7 @@ function drawWaveform() {
     const h = waveCanvas.height;
     wCtx.clearRect(0, 0, w, h);
 
-    const st = window.shirAvatarState || { isSpeaking: false, isListening: false, audioLevel: 0 };
+    const st = window.shirAvatarState || { isSpeaking: false, isListening: false, audioLevel: 0, emotion: "serena" };
     let amp = 5;
 
     if (st.isListening) {
@@ -289,9 +292,10 @@ function drawWaveform() {
         }
         st.audioLevel = Math.min(1, amp / 42);
     } else if (st.isSpeaking) {
+        const emoLabel = (st.emotion || "serena").toUpperCase();
         if (waveLabel) {
-            waveLabel.textContent = "ONDA DE VOZ · SHIR AI HABLANDO";
-            waveLabel.style.color = "#38bdf8";
+            waveLabel.textContent = `ONDA DE VOZ · SHIR AI (${emoLabel})`;
+            waveLabel.style.color = st.emotion === "entusiasta" ? "#34d399" : "#38bdf8";
         }
         phase += 0.2;
         amp = 18 + Math.abs(Math.sin(phase * 1.4)) * 22;
@@ -327,10 +331,77 @@ function drawWaveform() {
 drawWaveform();
 
 // ============================================================
-// 5. VOZ Y SIMULACIÓN
+// 5. VOZ Y EMOCIONES (RECONOCIMIENTO + SÍNTESIS EMOCIONAL)
 // ============================================================
 const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
 let recognition = null;
+let shirVoice = null;
+let audioUnlocked = false;
+
+function loadShirVoice() {
+    if (!("speechSynthesis" in window)) return;
+    const voices = window.speechSynthesis.getVoices();
+    if (!voices.length) return;
+
+    const preferredNames = [
+        "Google español",
+        "Microsoft Sabina",
+        "Microsoft Helena",
+        "Microsoft Laura",
+        "Paulina",
+        "Monica",
+        "Mónica"
+    ];
+
+    shirVoice =
+        voices.find(v => preferredNames.some(name => v.name.includes(name))) ||
+        voices.find(v => v.lang && v.lang.toLowerCase().startsWith("es")) ||
+        voices[0];
+}
+
+if ("speechSynthesis" in window) {
+    loadShirVoice();
+    window.speechSynthesis.onvoiceschanged = loadShirVoice;
+}
+
+function unlockSpeechSynthesis() {
+    if (!("speechSynthesis" in window)) return;
+    if (window.speechSynthesis.paused) {
+        window.speechSynthesis.resume();
+    }
+    if (audioUnlocked) return;
+    try {
+        const silent = new SpeechSynthesisUtterance("");
+        silent.volume = 0;
+        window.speechSynthesis.speak(silent);
+        audioUnlocked = true;
+    } catch (_) { }
+}
+
+function cleanTextForSpeech(text) {
+    return String(text || "")
+        .replace(/```[\s\S]*?```/g, " Te dejé el código en pantalla. ")
+        .replace(/`([^`]+)`/g, "$1")
+        .replace(/[*#_~]/g, "")
+        .replace(/https?:\/\/\S+/g, "enlace")
+        .replace(/\s+/g, " ")
+        .trim();
+}
+
+function getEmotionProfile(emotion = "serena", emotionLabel = "") {
+    switch ((emotion || "serena").toLowerCase()) {
+        case "entusiasta":
+            return { rate: 1.12, pitch: 1.14, badge: emotionLabel || "Entusiasta" };
+        case "curiosa":
+            return { rate: 1.07, pitch: 1.10, badge: emotionLabel || "Curiosa" };
+        case "empatica":
+            return { rate: 0.96, pitch: 1.00, badge: emotionLabel || "Empática" };
+        case "analitica":
+            return { rate: 1.02, pitch: 0.96, badge: emotionLabel || "Enfocada" };
+        default:
+            return { rate: 1.03, pitch: 1.04, badge: emotionLabel || "Serena" };
+    }
+}
 
 if (SpeechRec) {
     recognition = new SpeechRec();
@@ -368,6 +439,7 @@ if (SpeechRec) {
 }
 
 async function startListening() {
+    unlockSpeechSynthesis();
     await ensureMicAudio();
     if (!recognition) {
         alert("Usa Chrome o Edge para reconocimiento de voz.");
@@ -384,6 +456,7 @@ if (talkMicBtn) talkMicBtn.onclick = startListening;
 
 if (simVoiceBtn) {
     simVoiceBtn.onclick = () => {
+        unlockSpeechSynthesis();
         clearTimeout(simTimer);
         if (!window.shirAvatarState) return;
         window.shirAvatarState.isSpeaking = true;
@@ -397,16 +470,41 @@ if (simVoiceBtn) {
     };
 }
 
-function speakReply(text) {
-    if (!ttsToggle || !ttsToggle.checked || !("speechSynthesis" in window)) return;
-    window.speechSynthesis.cancel();
+function speakReply(text, emotion = "serena", emotionLabel = "") {
+    if (!ttsToggle || !ttsToggle.checked) return;
+    if (!("speechSynthesis" in window)) {
+        console.warn("Este navegador no soporta síntesis de voz.");
+        return;
+    }
 
-    const utter = new SpeechSynthesisUtterance(text);
-    utter.lang = "es-ES";
-    utter.rate = 1.05;
+    const spokenText = cleanTextForSpeech(text);
+    if (!spokenText) return;
+
+    if (!shirVoice) loadShirVoice();
+
+    const profile = getEmotionProfile(emotion, emotionLabel);
+    if (window.shirAvatarState) {
+        window.shirAvatarState.emotion = emotion;
+    }
+
+    window.speechSynthesis.cancel();
+    if (window.speechSynthesis.paused) {
+        window.speechSynthesis.resume();
+    }
+
+    const utter = new SpeechSynthesisUtterance(spokenText);
+    if (shirVoice) {
+        utter.voice = shirVoice;
+        utter.lang = shirVoice.lang;
+    } else {
+        utter.lang = "es-MX";
+    }
+    utter.rate = profile.rate;
+    utter.pitch = profile.pitch;
+    utter.volume = 1.0;
 
     utter.onstart = () => {
-        if (hudState) hudState.textContent = "SHIR AI HABLANDO";
+        if (hudState) hudState.textContent = `SHIR AI · ${profile.badge.toUpperCase()}`;
         if (window.shirAvatarState) window.shirAvatarState.isSpeaking = true;
     };
 
@@ -415,7 +513,26 @@ function speakReply(text) {
         if (window.shirAvatarState) window.shirAvatarState.isSpeaking = false;
     };
 
-    window.speechSynthesis.speak(utter);
+    utter.onerror = (e) => {
+        console.warn("Error al reproducir voz de Shir:", e.error);
+        if (hudState) hudState.textContent = "ESPERANDO VOZ";
+        if (window.shirAvatarState) window.shirAvatarState.isSpeaking = false;
+    };
+
+    setTimeout(() => {
+        window.speechSynthesis.speak(utter);
+    }, 60);
+}
+
+if (ttsToggle) {
+    ttsToggle.addEventListener("change", () => {
+        if (!ttsToggle.checked && "speechSynthesis" in window) {
+            window.speechSynthesis.cancel();
+            if (window.shirAvatarState) window.shirAvatarState.isSpeaking = false;
+        } else {
+            unlockSpeechSynthesis();
+        }
+    });
 }
 
 // ============================================================
@@ -442,7 +559,9 @@ async function pedirImagen(promptText) {
     const imgSrc = data.imageUrl || data.url || data.image || "";
     return {
         text: data.reply || data.mensaje || "Aquí tienes la imagen generada.",
-        imageUrl: imgSrc
+        imageUrl: imgSrc,
+        emotion: data.emotion || "entusiasta",
+        emotionLabel: data.emotionLabel || "Entusiasta"
     };
 }
 
@@ -450,7 +569,7 @@ async function pedirCerebro(text, isCode) {
     const topicName = store[currentTopic]?.name || "General";
     const promptConContexto = isCode
         ? `[Espacio: ${topicName} | Modo: Código] Responde con código claro, limpio y funcional, sin rodeos innecesarios:\n${text}`
-        : `[Espacio: ${topicName} | Modo: Diálogo natural y adaptable] ${text}`;
+        : `[Espacio: ${topicName} | Modo: Socia de ideas y diálogo natural] ${text}`;
 
     const res = await fetch(SHIR_BRAIN_CHAT_URL, {
         method: "POST",
@@ -473,13 +592,18 @@ async function pedirCerebro(text, isCode) {
     if (!reply) {
         throw new Error("El cerebro devolvió una respuesta vacía.");
     }
-    return reply;
+
+    const emotion = data.emotion || "serena";
+    const emotionLabel = data.emotionLabel || getEmotionProfile(emotion).badge;
+    return { reply, emotion, emotionLabel };
 }
 
 async function sendMessage(fromVoice = false) {
     if (!inputEl) return;
     const text = inputEl.value.trim();
     if (!text) return;
+
+    unlockSpeechSynthesis();
 
     inputEl.value = "";
     inputEl.style.height = "38px";
@@ -506,24 +630,30 @@ async function sendMessage(fromVoice = false) {
             store[currentTopic].messages.push({
                 sender: "ai",
                 text: imgResult.text,
-                imageUrl: imgResult.imageUrl
+                imageUrl: imgResult.imageUrl,
+                emotionLabel: imgResult.emotionLabel
             });
-            appendMessageDOM("ai", imgResult.text, imgResult.imageUrl);
+            appendMessageDOM("ai", imgResult.text, imgResult.imageUrl, imgResult.emotionLabel);
             saveStore();
-            if (fromVoice || (talkStage && talkStage.classList.contains("active"))) {
-                speakReply(imgResult.text);
+            if (ttsToggle && ttsToggle.checked) {
+                speakReply(imgResult.text, imgResult.emotion, imgResult.emotionLabel);
             }
             return;
         }
 
-        const reply = await pedirCerebro(text, isCode);
+        const { reply, emotion, emotionLabel } = await pedirCerebro(text, isCode);
         if (typingEl) typingEl.style.display = "none";
 
-        store[currentTopic].messages.push({ sender: "ai", text: reply });
-        appendMessageDOM("ai", reply);
+        store[currentTopic].messages.push({
+            sender: "ai",
+            text: reply,
+            emotionLabel
+        });
+        appendMessageDOM("ai", reply, "", emotionLabel);
         saveStore();
-        if (fromVoice || (talkStage && talkStage.classList.contains("active"))) {
-            speakReply(reply);
+
+        if (ttsToggle && ttsToggle.checked) {
+            speakReply(reply, emotion, emotionLabel);
         }
     } catch (err) {
         console.error("Error al conectar con Shir AI:", err);
@@ -533,8 +663,8 @@ async function sendMessage(fromVoice = false) {
             ? `Listo, pasamos al espacio ${switched} (aviso de conexión: ${err.message}).`
             : `No pude obtener respuesta del cerebro (${err.message}). Verifica que ${SHIR_BRAIN_CHAT_URL} esté activo y respondiendo.`;
 
-        store[currentTopic].messages.push({ sender: "ai", text: aviso });
-        appendMessageDOM("ai", aviso);
+        store[currentTopic].messages.push({ sender: "ai", text: aviso, emotionLabel: "Enfocada" });
+        appendMessageDOM("ai", aviso, "", "Enfocada");
         saveStore();
     }
 }
