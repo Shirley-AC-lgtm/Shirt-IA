@@ -419,14 +419,16 @@ function drawWaveform() {
 drawWaveform();
 
 // ============================================================
-// 5. VOZ, AUTO-APAGADO 35 SEGUNDOS, WAKE WORD "SHIR" Y EMOCIONES
+// 5. VOZ, AUTO-APAGADO 15 SEGUNDOS, WAKE WORD "SHIR" Y EMOCIONES
 // ============================================================
 const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
 let recognition = null;
 let shirVoice = null;
 let audioUnlocked = false;
 
-const SILENCE_SLEEP_MS = 35000; // 35 segundos de silencio -> pasa a reposo sin generar nada
+const SILENCE_SLEEP_MS = 15000; // 15 segundos de silencio -> pasa a reposo rápido sin generar nada
+const PAUSE_SEND_MS = 500;      // Envia rápido tras dejar de hablar
+const RESUME_MIC_MS = 90;       // Reactiva escucha sin retraso pesado
 const WAKE_WORD_AFTER_SLEEP = true;
 
 let handsFreeMode = false;
@@ -460,7 +462,7 @@ function entrarEnReposoPorSilencio() {
     if (WAKE_WORD_AFTER_SLEEP) {
         handsFreeMode = false;
         wakeStandbyMode = true;
-        if (hudState) hudState.textContent = "REPOSO (35S) · DI \"SHIR\"";
+        if (hudState) hudState.textContent = "REPOSO (15S) · DI \"SHIR\"";
         if (talkMicBtn) {
             talkMicBtn.classList.remove("listening");
             talkMicBtn.textContent = "🎤 Activar Shir";
@@ -472,7 +474,7 @@ function entrarEnReposoPorSilencio() {
         if (recognition) {
             try { recognition.stop(); } catch (_) { }
         }
-        if (hudState) hudState.textContent = "MICRÓFONO APAGADO (35S SILENCIO)";
+        if (hudState) hudState.textContent = "MICRÓFONO APAGADO (15S SILENCIO)";
         if (talkMicBtn) {
             talkMicBtn.classList.remove("listening");
             talkMicBtn.textContent = "🎤 Hablar ahora";
@@ -554,7 +556,7 @@ function interruptShirSpeech(resumeMic = true) {
     }
     if (resumeMic && handsFreeMode) {
         resetSilenceSleepTimer();
-        setTimeout(() => startListening(true), 180);
+        setTimeout(() => startListening(true), RESUME_MIC_MS);
     } else if (hudState) {
         hudState.textContent = handsFreeMode ? "MODO CHARLA ACTIVO" : "MICRÓFONO APAGADO";
     }
@@ -631,7 +633,7 @@ if (SpeechRec) {
         }
         if (hudState) {
             hudState.textContent = wakeStandbyMode
-                ? "REPOSO (35S) · DI \"SHIR\""
+                ? "REPOSO (15S) · DI \"SHIR\""
                 : (handsFreeMode ? "CHARLA · ESCUCHANDO" : "ESCUCHANDO TU VOZ");
         }
         if (window.shirAvatarState) {
@@ -701,7 +703,7 @@ if (SpeechRec) {
 
             if (inputEl) inputEl.value = phraseToSend;
             sendMessage(true);
-        }, 950);
+        }, PAUSE_SEND_MS);
     };
 
     recognition.onerror = (e) => {
@@ -736,7 +738,7 @@ if (SpeechRec) {
                 if ((handsFreeMode || wakeStandbyMode) && !(window.shirAvatarState && window.shirAvatarState.isSpeaking)) {
                     startListening(true);
                 }
-            }, 250);
+            }, RESUME_MIC_MS);
         } else if (hudState) {
             hudState.textContent = "MICRÓFONO APAGADO";
         }
@@ -850,7 +852,7 @@ function speakReply(text, emotion = "serena", emotionLabel = "", resumeMicAfter 
                 if (handsFreeMode && !(window.shirAvatarState && window.shirAvatarState.isSpeaking)) {
                     startListening(true);
                 }
-            }, 250);
+            }, RESUME_MIC_MS);
         } else if (hudState) {
             hudState.textContent = handsFreeMode ? "MODO CHARLA ACTIVO" : "MICRÓFONO APAGADO";
         }
@@ -864,7 +866,7 @@ function speakReply(text, emotion = "serena", emotionLabel = "", resumeMicAfter 
             resetSilenceSleepTimer();
             setTimeout(() => {
                 if (handsFreeMode) startListening(true);
-            }, 250);
+            }, RESUME_MIC_MS);
         } else if (hudState) {
             hudState.textContent = handsFreeMode ? "MODO CHARLA ACTIVO" : "MICRÓFONO APAGADO";
         }
@@ -872,7 +874,7 @@ function speakReply(text, emotion = "serena", emotionLabel = "", resumeMicAfter 
 
     setTimeout(() => {
         window.speechSynthesis.speak(utter);
-    }, 60);
+    }, 35);
 }
 
 if (ttsToggle) {
