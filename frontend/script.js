@@ -62,7 +62,7 @@ if (sidebarBackdrop) {
 // ============================================================
 // 2. ESPACIOS, HISTORIAL Y MEMORIA PERSISTENTE
 // ============================================================
-const STORAGE_KEY = "shir_ai_v2_2_store";
+const STORAGE_KEY = "shir_ai_v2_3_store";
 const DEFAULT_TOPICS = {
     "general": {
         name: "General",
@@ -82,7 +82,7 @@ const DEFAULT_TOPICS = {
     "idiomas": {
         name: "Inglés & Italiano",
         memorySummary: "",
-        messages: [{ sender: "ai", text: "Espacio de idiomas listo. ¿Inglés o italiano?", emotionLabel: "Curiosa" }]
+        messages: [{ sender: "ai", text: "Espacio de idiomas listo. ¿Arrancamos con oraciones progresivas en inglés o italiano?", emotionLabel: "Curiosa" }]
     }
 };
 
@@ -155,14 +155,46 @@ function formatMessageText(text) {
 
     for (let i = 0; i < parts.length; i++) {
         if (i % 2 === 1) {
-            const codeContent = parts[i].replace(/^\w+\n/, "");
-            html += `<pre class="code-block"><code>${escapeHtml(codeContent.trim())}</code></pre>`;
+            const langMatch = parts[i].match(/^([a-zA-Z0-9#+-]+)\n/);
+            const langLabel = langMatch ? langMatch[1].toUpperCase() : "CÓDIGO";
+            const codeContent = parts[i].replace(/^[a-zA-Z0-9#+-]+\n/, "").trim();
+            const encodedCode = encodeURIComponent(codeContent);
+
+            html += `
+                <div class="code-box" style="margin:10px 0;border:1px solid rgba(148,163,184,0.28);border-radius:10px;overflow:hidden;background:rgba(15,23,42,0.75);">
+                    <div class="code-box-header" style="display:flex;align-items:center;justify-content:space-between;padding:6px 12px;background:rgba(30,41,59,0.9);border-bottom:1px solid rgba(148,163,184,0.2);font-size:0.78em;">
+                        <span class="code-lang" style="font-weight:600;letter-spacing:0.04em;color:#93c5fd;">${escapeHtml(langLabel)}</span>
+                        <button type="button" class="copy-code-btn" data-code="${encodedCode}" onclick="copyShirCode(this)" style="cursor:pointer;border:1px solid rgba(148,163,184,0.35);background:rgba(51,65,85,0.8);color:#f8fafc;border-radius:6px;padding:3px 9px;font-size:0.9em;">Copiar</button>
+                    </div>
+                    <pre class="code-block" style="margin:0;padding:12px;overflow-x:auto;"><code>${escapeHtml(codeContent)}</code></pre>
+                </div>
+            `;
         } else if (parts[i]) {
             html += escapeHtml(parts[i]).replace(/\n/g, "<br>");
         }
     }
     return html;
 }
+
+window.copyShirCode = async function (btn) {
+    if (!btn) return;
+    const rawCode = decodeURIComponent(btn.getAttribute("data-code") || "");
+    try {
+        await navigator.clipboard.writeText(rawCode);
+        const prev = btn.textContent;
+        btn.textContent = "¡Copiado!";
+        setTimeout(() => { btn.textContent = prev || "Copiar"; }, 1400);
+    } catch (_) {
+        const ta = document.createElement("textarea");
+        ta.value = rawCode;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        document.body.removeChild(ta);
+        btn.textContent = "¡Copiado!";
+        setTimeout(() => { btn.textContent = "Copiar"; }, 1400);
+    }
+};
 
 function appendMessageDOM(sender, text, imageUrl = "", emotionLabel = "") {
     if (!messagesEl) return;
@@ -182,7 +214,7 @@ function appendMessageDOM(sender, text, imageUrl = "", emotionLabel = "") {
         ${avatar}
         <div class="message-content">
             <span class="message-name">${label}${emotionBadge}</span>
-            <p>${formatMessageText(text)}</p>
+            <div class="message-body">${formatMessageText(text)}</div>
             ${imageHtml}
         </div>
     `;
@@ -387,15 +419,15 @@ function drawWaveform() {
 drawWaveform();
 
 // ============================================================
-// 5. VOZ, AUTO-APAGADO 1 MINUTO, WAKE WORD "SHIR" Y EMOCIONES
+// 5. VOZ, AUTO-APAGADO 35 SEGUNDOS, WAKE WORD "SHIR" Y EMOCIONES
 // ============================================================
 const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
 let recognition = null;
 let shirVoice = null;
 let audioUnlocked = false;
 
-const SILENCE_SLEEP_MS = 60000; // 1 minuto de silencio -> apaga el micrófono sin generar nada
-const WAKE_WORD_AFTER_SLEEP = true; // true: tras 1 min queda en reposo esperando solo "Shir"; false: apaga el micro 100%
+const SILENCE_SLEEP_MS = 35000; // 35 segundos de silencio -> pasa a reposo sin generar nada
+const WAKE_WORD_AFTER_SLEEP = true;
 
 let handsFreeMode = false;
 let wakeStandbyMode = false;
@@ -410,7 +442,6 @@ function resetSilenceSleepTimer() {
     if (!handsFreeMode || wakeStandbyMode) return;
 
     silenceSleepTimer = setTimeout(() => {
-        // Si Shir está hablando en este instante, reprograma
         if (window.shirAvatarState && window.shirAvatarState.isSpeaking) {
             resetSilenceSleepTimer();
             return;
@@ -427,23 +458,21 @@ function entrarEnReposoPorSilencio() {
     shouldResumeMicAfterSpeech = false;
 
     if (WAKE_WORD_AFTER_SLEEP) {
-        // Pasa a escucha pasiva: ignora todo excepto "Shir"
         handsFreeMode = false;
         wakeStandbyMode = true;
-        if (hudState) hudState.textContent = "REPOSO · DI \"SHIR\" O TOCA MIC";
+        if (hudState) hudState.textContent = "REPOSO (35S) · DI \"SHIR\"";
         if (talkMicBtn) {
             talkMicBtn.classList.remove("listening");
             talkMicBtn.textContent = "🎤 Activar Shir";
         }
         startListening(true);
     } else {
-        // Apaga el micrófono por completo sin enviar nada
         handsFreeMode = false;
         wakeStandbyMode = false;
         if (recognition) {
             try { recognition.stop(); } catch (_) { }
         }
-        if (hudState) hudState.textContent = "MICRÓFONO APAGADO (1 MIN SILENCIO)";
+        if (hudState) hudState.textContent = "MICRÓFONO APAGADO (35S SILENCIO)";
         if (talkMicBtn) {
             talkMicBtn.classList.remove("listening");
             talkMicBtn.textContent = "🎤 Hablar ahora";
@@ -602,7 +631,7 @@ if (SpeechRec) {
         }
         if (hudState) {
             hudState.textContent = wakeStandbyMode
-                ? "REPOSO · DI \"SHIR\" PARA ACTIVAR"
+                ? "REPOSO (35S) · DI \"SHIR\""
                 : (handsFreeMode ? "CHARLA · ESCUCHANDO" : "ESCUCHANDO TU VOZ");
         }
         if (window.shirAvatarState) {
@@ -632,12 +661,10 @@ if (SpeechRec) {
 
         const combined = (finalTranscriptBuffer + " " + interimTranscript).trim();
 
-        // Si está en reposo tras 1 min de silencio, ignora todo lo que NO empiece o contenga "Shir"
         if (wakeStandbyMode) {
             if (!/\bshir\b/i.test(combined)) {
                 return;
             }
-            // Detectó "Shir": reactiva modo charla
             wakeStandbyMode = false;
             handsFreeMode = true;
             resetSilenceSleepTimer();
@@ -651,7 +678,6 @@ if (SpeechRec) {
             finalTranscriptBuffer = sinWakeWord;
             interimTranscript = "";
         } else if (handsFreeMode) {
-            // Cada vez que hablas, reinicia la cuenta regresiva de 1 minuto
             resetSilenceSleepTimer();
         }
 
@@ -819,7 +845,7 @@ function speakReply(text, emotion = "serena", emotionLabel = "", resumeMicAfter 
         if (window.shirAvatarState) window.shirAvatarState.isSpeaking = false;
         if (shouldResumeMicAfterSpeech && handsFreeMode) {
             shouldResumeMicAfterSpeech = false;
-            resetSilenceSleepTimer(); // Empieza a contar 1 minuto de silencio desde que Shir terminó
+            resetSilenceSleepTimer();
             setTimeout(() => {
                 if (handsFreeMode && !(window.shirAvatarState && window.shirAvatarState.isSpeaking)) {
                     startListening(true);
@@ -862,7 +888,7 @@ if (ttsToggle) {
 }
 
 // ============================================================
-// 6. DETECCIÓN DE MODOS, BRIEFING MATUTINO, CHECKPOINTS Y DIÁLOGO
+// 6. DETECCIÓN DE MODOS, TUTOR DE INGLÉS, BRIEFING Y DIÁLOGO
 // ============================================================
 function detectInteractionMode(text) {
     const t = String(text || "");
@@ -875,6 +901,10 @@ function detectInteractionMode(text) {
     }
     if (/\b(abogado\s+del\s+diablo|qu[eé]\s+falla|que\s+falla|critica\s+esta\s+idea|cuestiona\s+esto|puntos\s+d[eé]biles)\b/i.test(t)) {
         return "devil";
+    }
+    if (/\b(practiquemos\s+ingl[eé]s|oraciones\s+progresivas|tutor\s+de\s+ingl[eé]s|sube\s+el\s+nivel\s+de\s+ingl[eé]s|aprender\s+ingl[eé]s)\b/i.test(t) ||
+        (currentTopic === "idiomas" && /\b(ingl[eé]s|english|frase|oraci[oó]n|traduce|traducir|nivel)\b/i.test(t))) {
+        return "english_tutor";
     }
     if (/\b(saca\s+tema|de\s+qu[eé]\s+hablamos|prop[oó]n\s+un\s+tema|estoy\s+aburrida)\b/i.test(t)) {
         return "topic_starter";
