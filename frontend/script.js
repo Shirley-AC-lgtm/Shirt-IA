@@ -35,10 +35,7 @@ const SHIR_BRAIN_CHAT_URL =
         : "https://api-shir.onrender.com/api/chat");
 
 const SHIR_BRIEFING_URL =
-    window.SHIR_BRIEFING_URL ||
-    (location.hostname === "localhost" || location.hostname === "127.0.0.1"
-        ? "/api/briefing"
-        : "https://api-shir.onrender.com/api/briefing");
+    window.SHIR_BRIEFING_URL || "/api/briefing";
 
 const SHIR_IMAGE_URL =
     window.SHIR_IMAGE_URL || "/api/image";
@@ -970,7 +967,7 @@ async function pedirCerebro(promptParaModelo, mode) {
             mode: mode,
             message: promptParaModelo,
             memorySummary: spaceObj.memorySummary || "",
-            history: (spaceObj.messages || []).slice(-8)
+            history: (spaceObj.messages || []).slice(-12)
         })
     });
 
