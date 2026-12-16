@@ -28,8 +28,6 @@ const sidebarBackdrop = document.getElementById("sidebarBackdrop");
 // ============================================================
 // CONFIGURACIÓN DE ENDPOINTS
 // ============================================================
-// Si sirves la web desde server.js en local, puedes usar "/api/chat" como puente;
-// si abres el HTML directo o en otro hosting, apunta directo a Render.
 const SHIR_BRAIN_CHAT_URL =
     window.SHIR_CHAT_URL ||
     (location.hostname === "localhost" || location.hostname === "127.0.0.1"
@@ -332,18 +330,23 @@ function drawWaveform() {
 
     if (st.isListening) {
         if (waveLabel) {
-            waveLabel.textContent = "ONDA DE VOZ · TÚ HABLANDO";
-            waveLabel.style.color = "#fb7185";
+            waveLabel.textContent = wakeStandbyMode
+                ? "REPOSO · DI \"SHIR\" PARA ACTIVAR"
+                : "ONDA DE VOZ · TÚ HABLANDO";
+            waveLabel.style.color = wakeStandbyMode ? "#94a3b8" : "#fb7185";
         }
-        if (micAnalyser && micData) {
+        if (!wakeStandbyMode && micAnalyser && micData) {
             micAnalyser.getByteFrequencyData(micData);
             const avg = micData.reduce((a, b) => a + b, 0) / micData.length;
             amp = Math.max(10, avg * 0.65);
-        } else {
+        } else if (!wakeStandbyMode) {
             phase += 0.22;
             amp = 16 + Math.abs(Math.sin(phase)) * 18;
+        } else {
+            phase += 0.05;
+            amp = 6;
         }
-        st.audioLevel = Math.min(1, amp / 42);
+        st.audioLevel = wakeStandbyMode ? 0.1 : Math.min(1, amp / 42);
     } else if (st.isSpeaking) {
         const emoLabel = (st.emotion || "serena").toUpperCase();
         if (waveLabel) {
@@ -355,7 +358,7 @@ function drawWaveform() {
         st.audioLevel = Math.min(1, amp / 42);
     } else {
         if (waveLabel) {
-            waveLabel.textContent = handsFreeMode ? "MODO CHARLA · ESCUCHANDO" : "STANDBY · SINCRONIZADA";
+            waveLabel.textContent = "MICRÓFONO APAGADO · TOCA PARA HABLAR";
             waveLabel.style.color = "#94a3b8";
         }
         phase += 0.04;
@@ -363,7 +366,7 @@ function drawWaveform() {
         st.audioLevel = 0;
     }
 
-    const palette = st.isListening
+    const palette = (st.isListening && !wakeStandbyMode)
         ? ["rgba(251, 113, 133, 0.9)", "rgba(244, 63, 94, 0.35)"]
         : emoPal.strokes;
 
@@ -384,18 +387,69 @@ function drawWaveform() {
 drawWaveform();
 
 // ============================================================
-// 5. VOZ, MODO CHARLA CONTINUO, BARGE-IN Y EMOCIONES
+// 5. VOZ, AUTO-APAGADO 1 MINUTO, WAKE WORD "SHIR" Y EMOCIONES
 // ============================================================
 const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
 let recognition = null;
 let shirVoice = null;
 let audioUnlocked = false;
 
+const SILENCE_SLEEP_MS = 60000; // 1 minuto de silencio -> apaga el micrófono sin generar nada
+const WAKE_WORD_AFTER_SLEEP = true; // true: tras 1 min queda en reposo esperando solo "Shir"; false: apaga el micro 100%
+
 let handsFreeMode = false;
+let wakeStandbyMode = false;
 let shouldResumeMicAfterSpeech = false;
 let speechDebounceTimer = null;
+let silenceSleepTimer = null;
 let interimTranscript = "";
 let finalTranscriptBuffer = "";
+
+function resetSilenceSleepTimer() {
+    clearTimeout(silenceSleepTimer);
+    if (!handsFreeMode || wakeStandbyMode) return;
+
+    silenceSleepTimer = setTimeout(() => {
+        // Si Shir está hablando en este instante, reprograma
+        if (window.shirAvatarState && window.shirAvatarState.isSpeaking) {
+            resetSilenceSleepTimer();
+            return;
+        }
+        entrarEnReposoPorSilencio();
+    }, SILENCE_SLEEP_MS);
+}
+
+function entrarEnReposoPorSilencio() {
+    clearTimeout(speechDebounceTimer);
+    clearTimeout(silenceSleepTimer);
+    finalTranscriptBuffer = "";
+    interimTranscript = "";
+    shouldResumeMicAfterSpeech = false;
+
+    if (WAKE_WORD_AFTER_SLEEP) {
+        // Pasa a escucha pasiva: ignora todo excepto "Shir"
+        handsFreeMode = false;
+        wakeStandbyMode = true;
+        if (hudState) hudState.textContent = "REPOSO · DI \"SHIR\" O TOCA MIC";
+        if (talkMicBtn) {
+            talkMicBtn.classList.remove("listening");
+            talkMicBtn.textContent = "🎤 Activar Shir";
+        }
+        startListening(true);
+    } else {
+        // Apaga el micrófono por completo sin enviar nada
+        handsFreeMode = false;
+        wakeStandbyMode = false;
+        if (recognition) {
+            try { recognition.stop(); } catch (_) { }
+        }
+        if (hudState) hudState.textContent = "MICRÓFONO APAGADO (1 MIN SILENCIO)";
+        if (talkMicBtn) {
+            talkMicBtn.classList.remove("listening");
+            talkMicBtn.textContent = "🎤 Hablar ahora";
+        }
+    }
+}
 
 function loadShirVoice() {
     if (!("speechSynthesis" in window)) return;
@@ -470,32 +524,39 @@ function interruptShirSpeech(resumeMic = true) {
         window.shirAvatarState.isSpeaking = false;
     }
     if (resumeMic && handsFreeMode) {
+        resetSilenceSleepTimer();
         setTimeout(() => startListening(true), 180);
     } else if (hudState) {
-        hudState.textContent = handsFreeMode ? "MODO CHARLA ACTIVO" : "ESPERANDO VOZ";
+        hudState.textContent = handsFreeMode ? "MODO CHARLA ACTIVO" : "MICRÓFONO APAGADO";
     }
 }
 
 function setHandsFreeMode(enabled, announce = false) {
     handsFreeMode = Boolean(enabled);
+    wakeStandbyMode = false;
+    clearTimeout(silenceSleepTimer);
+
     if (hudState) {
-        hudState.textContent = handsFreeMode ? "MODO CHARLA ACTIVO" : "ESPERANDO VOZ";
+        hudState.textContent = handsFreeMode ? "MODO CHARLA ACTIVO" : "MICRÓFONO APAGADO";
     }
 
     if (announce && ttsToggle && ttsToggle.checked) {
         speakReply(
             handsFreeMode
-                ? "Modo charla activado. Habla normal, yo te sigo."
-                : "Modo charla desactivado.",
+                ? "Aquí estoy, te escucho."
+                : "Micrófono desactivado.",
             "curiosa",
             "Curiosa",
             false
         );
     }
 
-    if (handsFreeMode && recognition && !(window.shirAvatarState && window.shirAvatarState.isSpeaking)) {
-        startListening(true);
-    } else if (!handsFreeMode && recognition) {
+    if (handsFreeMode) {
+        resetSilenceSleepTimer();
+        if (recognition && !(window.shirAvatarState && window.shirAvatarState.isSpeaking)) {
+            startListening(true);
+        }
+    } else if (recognition) {
         shouldResumeMicAfterSpeech = false;
         clearTimeout(speechDebounceTimer);
         try { recognition.stop(); } catch (_) { }
@@ -505,7 +566,8 @@ function setHandsFreeMode(enabled, announce = false) {
 function handleVoiceControlCommands(text) {
     const clean = String(text || "").toLowerCase().trim();
 
-    if (/\b(shir\s+)?(activa|activar|enciende)\s+(el\s+)?modo\s+charla\b/.test(clean)) {
+    if (/\b(shir\s+)?(activa|activar|enciende)\s+(el\s+)?modo\s+charla\b/.test(clean) ||
+        /^(oye\s+)?shir[!.,?]*$/i.test(clean)) {
         setHandsFreeMode(true, true);
         return "activate";
     }
@@ -534,12 +596,14 @@ if (SpeechRec) {
     recognition.onstart = () => {
         interimTranscript = "";
         finalTranscriptBuffer = "";
-        if (talkMicBtn) {
+        if (talkMicBtn && !wakeStandbyMode) {
             talkMicBtn.classList.add("listening");
             talkMicBtn.textContent = "🛑 Escuchando...";
         }
         if (hudState) {
-            hudState.textContent = handsFreeMode ? "CHARLA · ESCUCHANDO" : "ESCUCHANDO TU VOZ";
+            hudState.textContent = wakeStandbyMode
+                ? "REPOSO · DI \"SHIR\" PARA ACTIVAR"
+                : (handsFreeMode ? "CHARLA · ESCUCHANDO" : "ESCUCHANDO TU VOZ");
         }
         if (window.shirAvatarState) {
             window.shirAvatarState.isListening = true;
@@ -567,11 +631,37 @@ if (SpeechRec) {
         interimTranscript = interim.trim();
 
         const combined = (finalTranscriptBuffer + " " + interimTranscript).trim();
-        if (inputEl && combined) {
-            inputEl.value = combined;
+
+        // Si está en reposo tras 1 min de silencio, ignora todo lo que NO empiece o contenga "Shir"
+        if (wakeStandbyMode) {
+            if (!/\bshir\b/i.test(combined)) {
+                return;
+            }
+            // Detectó "Shir": reactiva modo charla
+            wakeStandbyMode = false;
+            handsFreeMode = true;
+            resetSilenceSleepTimer();
+            const sinWakeWord = combined.replace(/^\s*(oye\s+)?shir[,.\s]*/i, "").trim();
+            if (!sinWakeWord) {
+                finalTranscriptBuffer = "";
+                interimTranscript = "";
+                setHandsFreeMode(true, true);
+                return;
+            }
+            finalTranscriptBuffer = sinWakeWord;
+            interimTranscript = "";
+        } else if (handsFreeMode) {
+            // Cada vez que hablas, reinicia la cuenta regresiva de 1 minuto
+            resetSilenceSleepTimer();
+        }
+
+        const displayPhrase = (finalTranscriptBuffer + " " + interimTranscript).trim();
+        if (inputEl && displayPhrase && !wakeStandbyMode) {
+            inputEl.value = displayPhrase;
         }
 
         speechDebounceTimer = setTimeout(() => {
+            if (wakeStandbyMode) return;
             const phraseToSend = (finalTranscriptBuffer || interimTranscript || "").trim();
             finalTranscriptBuffer = "";
             interimTranscript = "";
@@ -602,27 +692,27 @@ if (SpeechRec) {
 
         if (talkMicBtn) {
             talkMicBtn.classList.remove("listening");
-            talkMicBtn.textContent = "🎤 Hablar ahora";
+            talkMicBtn.textContent = wakeStandbyMode ? "🎤 Activar Shir" : "🎤 Hablar ahora";
         }
         if (window.shirAvatarState) {
             window.shirAvatarState.isListening = false;
         }
 
-        if (leftover && !handleVoiceControlCommands(leftover)) {
+        if (!wakeStandbyMode && leftover && !handleVoiceControlCommands(leftover)) {
             if (inputEl) inputEl.value = leftover;
             sendMessage(true);
             return;
         }
 
         const isSpeaking = Boolean(window.shirAvatarState && window.shirAvatarState.isSpeaking);
-        if (handsFreeMode && !isSpeaking) {
+        if ((handsFreeMode || wakeStandbyMode) && !isSpeaking) {
             setTimeout(() => {
-                if (handsFreeMode && !(window.shirAvatarState && window.shirAvatarState.isSpeaking)) {
+                if ((handsFreeMode || wakeStandbyMode) && !(window.shirAvatarState && window.shirAvatarState.isSpeaking)) {
                     startListening(true);
                 }
-            }, 220);
+            }, 250);
         } else if (hudState) {
-            hudState.textContent = handsFreeMode ? "MODO CHARLA ACTIVO" : "ESPERANDO VOZ";
+            hudState.textContent = "MICRÓFONO APAGADO";
         }
     };
 }
@@ -648,7 +738,6 @@ async function startListening(silentIfBusy = false) {
 
 if (talkMicBtn) {
     talkMicBtn.onclick = () => {
-        // Barge-in manual: si Shir está hablando, la corta y te escucha al instante
         if (window.shirAvatarState && window.shirAvatarState.isSpeaking) {
             interruptShirSpeech(true);
             return;
@@ -656,6 +745,7 @@ if (talkMicBtn) {
         if (!handsFreeMode) {
             setHandsFreeMode(true, false);
         } else {
+            resetSilenceSleepTimer();
             startListening(false);
         }
     };
@@ -672,7 +762,7 @@ if (simVoiceBtn) {
 
         simTimer = setTimeout(() => {
             window.shirAvatarState.isSpeaking = false;
-            if (hudState) hudState.textContent = handsFreeMode ? "MODO CHARLA ACTIVO" : "ESPERANDO VOZ";
+            if (hudState) hudState.textContent = handsFreeMode ? "MODO CHARLA ACTIVO" : "MICRÓFONO APAGADO";
         }, 3200);
     };
 }
@@ -714,6 +804,7 @@ function speakReply(text, emotion = "serena", emotionLabel = "", resumeMicAfter 
 
     utter.onstart = () => {
         clearTimeout(speechDebounceTimer);
+        clearTimeout(silenceSleepTimer);
         if (recognition) {
             try { recognition.stop(); } catch (_) { }
         }
@@ -728,13 +819,14 @@ function speakReply(text, emotion = "serena", emotionLabel = "", resumeMicAfter 
         if (window.shirAvatarState) window.shirAvatarState.isSpeaking = false;
         if (shouldResumeMicAfterSpeech && handsFreeMode) {
             shouldResumeMicAfterSpeech = false;
+            resetSilenceSleepTimer(); // Empieza a contar 1 minuto de silencio desde que Shir terminó
             setTimeout(() => {
                 if (handsFreeMode && !(window.shirAvatarState && window.shirAvatarState.isSpeaking)) {
                     startListening(true);
                 }
             }, 250);
         } else if (hudState) {
-            hudState.textContent = handsFreeMode ? "MODO CHARLA ACTIVO" : "ESPERANDO VOZ";
+            hudState.textContent = handsFreeMode ? "MODO CHARLA ACTIVO" : "MICRÓFONO APAGADO";
         }
     };
 
@@ -743,11 +835,12 @@ function speakReply(text, emotion = "serena", emotionLabel = "", resumeMicAfter 
         if (window.shirAvatarState) window.shirAvatarState.isSpeaking = false;
         if (shouldResumeMicAfterSpeech && handsFreeMode) {
             shouldResumeMicAfterSpeech = false;
+            resetSilenceSleepTimer();
             setTimeout(() => {
                 if (handsFreeMode) startListening(true);
             }, 250);
         } else if (hudState) {
-            hudState.textContent = handsFreeMode ? "MODO CHARLA ACTIVO" : "ESPERANDO VOZ";
+            hudState.textContent = handsFreeMode ? "MODO CHARLA ACTIVO" : "MICRÓFONO APAGADO";
         }
     };
 
@@ -809,7 +902,7 @@ async function obtenerBriefingMatutino() {
             }
         }
     } catch (_) { }
-    return "No se pudo consultar el feed en vivo; arma un saludo matutino con tu estilo, menciona que hoy toca revisar mercado de Bitcoin y dólar, noticias del país y del mundo, un dato de astronomía y un dato curioso random.";
+    return "No se pudo consultar el feed en vivo; arma un saludo matutino directo en un solo mensaje con noticias relevantes de Guatemala y del mundo, precio actual de Bitcoin y del dólar, un dato de astronomía y un dato curioso random.";
 }
 
 async function pedirImagen(promptText) {
@@ -874,6 +967,7 @@ async function sendMessage(fromVoice = false) {
     }
 
     unlockSpeechSynthesis();
+    if (handsFreeMode) resetSilenceSleepTimer();
 
     inputEl.value = "";
     inputEl.style.height = "38px";
@@ -886,7 +980,6 @@ async function sendMessage(fromVoice = false) {
         currentTopic = "general";
     }
 
-    // Guarda el mensaje limpio del usuario en el historial visual
     store[currentTopic].messages.push({ sender: "user", text });
     appendMessageDOM("user", text);
     saveStore();
@@ -917,13 +1010,12 @@ async function sendMessage(fromVoice = false) {
         let promptParaModelo = text;
         if (mode === "briefing") {
             const briefingData = await obtenerBriefingMatutino();
-            promptParaModelo = `${text}\n\n[Briefing matutino actualizado para Shirley. Preséntalo con tu estilo cercano, ágil y con criterio propio, cubriendo: 1) Noticias clave de Guatemala, 2) Noticias relevantes del mundo, 3) Precio de Bitcoin y dólar, 4) Astronomía, 5) Dato random curioso]\n${briefingData}`;
+            promptParaModelo = `${text}\n\n[Briefing matutino completo en UN SOLO MENSAJE directo y natural: 1) Saludo corto, 2) Noticias clave de Guatemala, 3) Noticias relevantes del mundo, 4) Precio actual de Bitcoin y del dólar en quetzales, 5) Astronomía, 6) Dato random curioso. Entrega todo junto en una sola respuesta, sin dividir ni hacer preguntas al final]\n${briefingData}`;
         }
 
         const { reply, emotion, emotionLabel } = await pedirCerebro(promptParaModelo, mode);
         if (typingEl) typingEl.style.display = "none";
 
-        // Si fue checkpoint, guarda el resumen como memoria persistente del espacio
         if (mode === "checkpoint") {
             store[currentTopic].memorySummary = reply;
         }
