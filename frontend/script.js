@@ -28,20 +28,17 @@ const sidebarBackdrop = document.getElementById("sidebarBackdrop");
 // ============================================================
 // CONFIGURACIÓN DE ENDPOINTS
 // ============================================================
-const IS_LOCAL = location.hostname === "localhost" || location.hostname === "127.0.0.1";
-const SHIR_API_BASE = (
-    window.SHIR_API_BASE ||
-    (IS_LOCAL ? "" : "https://api-shir.onrender.com")
-).replace(/\/+$/, "");
-
 const SHIR_BRAIN_CHAT_URL =
-    window.SHIR_CHAT_URL || `${SHIR_API_BASE}/api/chat`;
+    window.SHIR_CHAT_URL ||
+    (location.hostname === "localhost" || location.hostname === "127.0.0.1"
+        ? "/api/chat"
+        : "https://api-shir.onrender.com/api/chat");
 
 const SHIR_BRIEFING_URL =
-    window.SHIR_BRIEFING_URL || `${SHIR_API_BASE}/api/briefing`;
+    window.SHIR_BRIEFING_URL || "/api/briefing";
 
 const SHIR_IMAGE_URL =
-    window.SHIR_IMAGE_URL || `${SHIR_API_BASE}/api/image`;
+    window.SHIR_IMAGE_URL || "/api/image";
 
 // ============================================================
 // 1. MENÚ MÓVIL
@@ -70,7 +67,7 @@ const DEFAULT_TOPICS = {
     "general": {
         name: "General",
         memorySummary: "",
-        messages: [{ sender: "ai", text: "Hola, Shirley. Estoy lista. ¿En qué trabajamos hoy?", emotionLabel: "Serena" }]
+        messages: [{ sender: "ai", text: "Hola. Soy Shir AI. ¿En qué trabajamos hoy?", emotionLabel: "Serena" }]
     },
     "looking-money": {
         name: "Looking Money",
@@ -96,7 +93,7 @@ function loadStore() {
             return parsed;
         }
     } catch (_) { }
-    return structuredClone ? structuredClone(DEFAULT_TOPICS) : JSON.parse(JSON.stringify(DEFAULT_TOPICS));
+    return JSON.parse(JSON.stringify(DEFAULT_TOPICS));
 }
 
 let store = loadStore();
@@ -590,7 +587,7 @@ function setHandsFreeMode(enabled, announce = false) {
     if (announce && ttsToggle && ttsToggle.checked) {
         speakReply(
             handsFreeMode
-                ? "A sus órdenes, Shirley. Le escucho."
+                ? "Aquí estoy, te escucho."
                 : "Micrófono desactivado.",
             "curiosa",
             "Curiosa",
@@ -1001,7 +998,7 @@ async function sendMessage(fromVoice = false) {
         }
     } catch (err) {
         console.error("Error al conectar con Shir AI:", err);
-        const fallbackMsg = "Lo lamento, Shirley, pero en este momento mi cerebro no quiere obedecerme. Dame un par de segundos e inténtalo de nuevo.";
+        const fallbackMsg = "Lo lamento, Shirley, pero en este momento mi cerebro no quiere obedecerme. Intenta decirme algo de nuevo en unos segundos.";
         store[currentTopic].messages.push({
             sender: "ai",
             text: fallbackMsg,
